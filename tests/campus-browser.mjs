@@ -9,6 +9,9 @@ import assert from 'node:assert/strict';
 const chrome=['/usr/bin/google-chrome','/usr/bin/chromium-browser','/usr/bin/chromium'].find(f=>existsSync(f)&&(!f.endsWith('/chromium')||existsSync('/usr/lib/chromium/chromium')));
 const root=resolve('_site');
 function fixture(){
+ window.testErrors=[];
+ addEventListener('error',e=>window.testErrors.push(e.message));
+ addEventListener('unhandledrejection',e=>window.testErrors.push(String(e.reason)));
  const user={id:'fixture',email:'demo@example.test',user_metadata:{first_name:'Deniz'}};
  const params=new URLSearchParams(location.search);
  if(params.has('guest'))localStorage.removeItem('eng:supabase:session');
@@ -38,12 +41,16 @@ async function check(){
   frame.width=width;
   await new Promise(ok=>{frame.onload=ok;frame.src='/Eng/'+path});
   const d=frame.contentDocument;
-  for(let i=0;i<50&&!d.querySelector(selector);i++)await wait(50);
+  const win=frame.contentWindow;
+  if(win.EngAccount)await win.EngAccount.ready;
+  const ready=()=>d.querySelector(selector)?.offsetWidth&&(path.includes('guest')||d.getElementById('eng-rail')?.offsetWidth);
+  for(let i=0;i<60&&!ready();i++)await wait(50);
+  const info=[win.engPilot,!!win.Study,d.body.className,win.testErrors?.join(',')].join(' / ');
   const el=d.querySelector(selector);
-  assert(el&&el.getBoundingClientRect().width>0,path+' missing '+selector+' '+d.body.innerText.slice(0,100));
+  assert(el&&el.getBoundingClientRect().width>0,path+' missing '+selector+' '+info+' '+d.body.innerText.slice(0,100));
   if(!path.includes('guest')){
    const nav=d.querySelector('#eng-rail');
-   assert(nav&&frame.contentWindow.getComputedStyle(nav).position==='fixed',path+' navigation');
+   assert(nav&&frame.contentWindow.getComputedStyle(nav).position==='fixed',path+' navigation '+info+' nav: '+(nav?win.getComputedStyle(nav).position:'none'));
    assert(!!nav.querySelector('.e-admin')===path.includes('manager'),path+' role');
    assert(!d.querySelector('#e-warning'),path+' warning');
   }
@@ -74,12 +81,12 @@ async function check(){
   assert(report.querySelector('.c-skills a'),'saved skill scores');
   for(const [page,selector] of [
    ['home/?view=practice','.c-modes'],['home/?view=lessons','#results article'],['home/?view=words','.e-grid'],
-   ['lessons/46.html#read','#e-quiz'],['lessons/46#listen','#listen.active'],['denemeler/','#catalog'],
+   ['lessons/46.html#read','#e-quiz'],['lessons/46#listen','#listen.active'],['denemeler/','#history-list'],
    ['grammar/','.lesson-sheet'],['guess/','#question'],['offline/','.intro'],['account/','#member'],
    ['account/admin.html?manager','#c-export'],['account/?guest','#login']]){
-   await visit(page,390,selector);
+   try{await visit(page,390,selector)}catch(e){log.textContent+=' ERROR '+e.message.replaceAll('\n',' ')}
   }
-  log.textContent+=' PASS';
+  if(!log.textContent.includes(' ERROR '))log.textContent+=' PASS';
  }catch(e){log.textContent+=' ERROR '+e.message}
 }
 async function run(){
@@ -103,7 +110,7 @@ async function run(){
   await new Promise(r=>server.listen(0,'127.0.0.1',r));
   const {stdout}=await promisify(execFile)(chrome,['--headless','--disable-background-networking','--disable-gpu','--no-first-run','--no-default-browser-check','--user-data-dir='+profile,'--virtual-time-budget=35000','--dump-dom','http://127.0.0.1:'+server.address().port+'/'],{timeout:65000});
   const log=stdout.match(/<pre>(.*?)<\/pre>/s)?.[1];
-  console.log('Browser check',log);
+  console.log('Browser check',log?.replaceAll(' ERROR ','\nBrowser check ERROR '));
   assert(log?.endsWith(' PASS'),log||'No browser results');
  }finally{server.close();rmSync(profile,{recursive:true,force:true,maxRetries:3})}
 }

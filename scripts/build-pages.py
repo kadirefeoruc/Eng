@@ -30,6 +30,7 @@ for p in dest.rglob('*'):
   extra+='<link rel="stylesheet" href="/platform/campus.css">'
   extra=extra.replace('.js"', '.js?v=40"').replace('.css"', '.css?v=40"')
   s=s.replace('src="/account/admin.js"','src="/account/admin.js?v=40"')
+  s=s.replace('src="/denemeler/app.js"','src="/denemeler/app.js?v=40"')
   if area=='home':
    s=s.replace('<main>','<main><a id="eng-try" href="/home/?pilot=1">Yeni çalışma ekranına geç →</a>',1)
   # Connect the original interactive assessment without replacing its dictionary or audio.

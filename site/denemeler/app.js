@@ -114,7 +114,7 @@ async function initCenter(items){
  const db=Object.fromEntries(items.map(x=>[x.key,x.value]));
  const id=Study.recent(db)?.[0]||'1';
  const menu=node('div',undefined,'e-links e-test-menu');
- for(const [name,href] of [['Ders sınavları',Study.u(id,'exams')],['Kelime testleri','/lessons/'+id+'.html?exam=word#exams'],['Yanlışlarım ve geçmiş','#history-list']]){
+ for(const [name,href] of [['Ders sınavları',Study.u(id,'exams')],['Kelime testleri','/lessons/'+id+'.html?exam=word#exams'],['Yanlışlarım','/home/?view=practice&mode=errors'],['Mini sınav','/home/?view=practice&mode=mini&n=5'],['Geçmişim','#history-list']]){
   const link=node('a',name,'e-btn');link.href=href;menu.append(link);
  }
  $('catalog').prepend(menu);
