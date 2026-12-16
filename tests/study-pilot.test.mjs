@@ -137,6 +137,28 @@ async function dashboard(view,db={},page='home'){
 }
 const legacy=await dashboard('home',{'progress:1':{level:'medium',updatedAt:'2026-12-01T10:15:00Z'},'progress:46':{level:'easy',updatedAt:'2026-12-15T10:15:00Z'}});
 assert(legacy('main').innerHTML.includes(prefix+'/lessons/46.html?level=easy#read'));
+// The pilot uses the authenticated server role, including after a lesson tab changes.
+async function sidebar(account){
+ const menu={isConnected:true,innerHTML:'',setAttribute(){}},body={classList:{add(){}}};
+ const page={engPilot:true,document:{body,getElementById:()=>menu},EngAccount:{ready:Promise.resolve(account)},URLSearchParams,
+  location:{pathname:prefix+'/lessons/46.html',search:'',hash:'#read'},addEventListener(){}};
+ page.window=page;
+ vm.runInNewContext(file('platform/study.js'),page);
+ await new Promise(resolve=>setImmediate(resolve));
+ const before=menu.innerHTML;
+ if(before){page.location.hash='#listen';page.Study.nav()}
+ return [before,menu.innerHTML];
+}
+const activeAdmin=await device('manager',{admin:true});
+for(const markup of await sidebar(activeAdmin.state)){
+ assert.equal(markup.split('href="'+prefix+'/account/admin.html"').length-1,1);
+ assert(markup.includes('aria-label="Yönetici Paneli"')&&markup.includes('>Yönetim<'));
+}
+for(const state of [d1.state,{...d1.state,user:{...d1.state.user,user_metadata:{admin:true}}},{user:null},{...activeAdmin.state,membership:{plan:'admin',active:false}},{...activeAdmin.state,error:'session expired'}]){
+ for(const markup of await sidebar(state))assert(!markup.includes('admin.html'));
+}
+if(process.env.PAGES)assert(file('account/admin.html').includes('Üye Yönetimi'));
+console.log('PASS: admin-only pilot menu link, desktop and mobile labels, lesson tabs and role changes.');
 const fresh=await dashboard('home');
 assert(fresh('main').innerHTML.includes('İlk derse başla'));
 assert(fresh('main').innerHTML.includes(prefix+'/lessons/1.html?level=easy#read'));

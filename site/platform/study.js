@@ -65,6 +65,7 @@ const patterns={
  cards:'M6 6h15v15H6z M3 16V3h13 M10 12h7m-7 4h4',
  test:'M8 5H4v16h16V5h-4 M8 3h8v4H8z M8 13l3 3 5-5',
  user:'M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M4 21v-2a8 6 0 0 1 16 0v2',
+ admin:'M12 2 4 5v6c0 5 3 8 8 11 5-3 8-6 8-11V5z M8.5 11.5l2.4 2.4 4.8-5',
  chart:'M3 20h18M6 16v-5m6 5V5m6 11V8',
  arrow:'M4 12h16m-6-6 6 6-6 6',clock:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2',
  listen:'M3 16v-5a9 9 0 1 1 18 0v5M3 13h5v7H5q-2 0-2-2zM21 13h-5v7h3q2 0 2-2z',
@@ -99,6 +100,7 @@ function recent(db){
  if(prior)return [prior[0].split(':')[1],prior[1].level||'easy'];
 }
 const lessonId=path.match(/\/lessons\/(\d+)\.html/)?.[1];
+let canManage=false;
 function nav(){
  const view=params.get('view'),tab=location.hash;
  const current=path.includes('/account/')||path.includes('/offline/')?'user':
@@ -106,9 +108,11 @@ function nav(){
  path.includes('/denemeler/')||tab==='#exams'?'test':
  lessonId||path.includes('/grammar/')||view==='lessons'?'book':'home';
  const items=[['home','Ana Sayfa','/home/'],['book','Dersler','/home/?view=lessons'],['cards','Kelimeler','/home/?view=words'],['test','Sınav','/denemeler/'],['user','Profil','/account/']];
+ const adminLink=canManage?`<a class="e-nav e-admin" aria-label="Yönetici Paneli" href="/account/admin.html">${icon('admin')}<span>Yönetici Paneli</span><span aria-hidden="true">Yönetim</span></a>`:'';
  const menu=document.getElementById('eng-rail')||document.createElement('nav');menu.id='eng-rail';menu.setAttribute('aria-label','Bölümler');
  menu.innerHTML=`<a class="e-brand" href="/home/"><span>${icon('book')}</span>İngilizce Eğitim</a><small>ÇALIŞMA ALANI</small>`+
  items.map(([id,title,href])=>`<a class="e-nav" ${current===id?'aria-current="page"':''} href="${href}">${icon(id)}${title}</a>`).join('')+
+ adminLink+
  `<div class="e-railFoot"><a href="/home/?view=progress">${icon('chart')} Gelişimim</a><a href="/offline/">Çevrimdışı kullanım</a><a href="/home/?pilot=0">Klasik görünüme dön</a></div>`;
  if(!menu.isConnected)document.body.prepend(menu);
 }
@@ -116,6 +120,7 @@ window.Study={nav,levels,escape,unique,addReview,cards,group,result,practice,pla
 if(!document.body)return;
 state.then(info=>{
  if(info.error||!info.user||info.membership?.active===false)return;
+ canManage=info.membership?.plan==='admin'&&info.membership.active===true;
  document.body.classList.add('eng26');
  nav();addEventListener('hashchange',nav);
  if(path.includes('/account/')){

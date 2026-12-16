@@ -135,7 +135,9 @@ document.addEventListener('DOMContentLoaded',async()=>{
  const m=result.membership;
  if(m?.plan==='admin'){badge.href='/account/admin.html';badge.id='admin-panel-link';}
  badge.textContent=m?.plan==='admin'?'Yönetici paneli':m?.plan==='paid'?'Ücretli üyelik aktif':m?.active?(Number.isFinite(m.remaining_days)?'Deneme süresi: '+m.remaining_days+' gün kaldı':'Üyeliğiniz: Deneme Aşamasında'):m?.configured===false?'Üyeliğiniz: Deneme Aşamasında':m?.active===false?'Deneme süresi sona erdi':'Üyelik durumu';
- host.append(badge);
+ const classicMenu=m?.plan==='admin'&&!window.engPilot&&document.querySelector('header .platform-nav, header [role="tablist"]');
+ if(classicMenu){badge.className='platform-tab';badge.style.cssText='';classicMenu.prepend(badge)}
+ else host.append(badge);
  const adminLink=document.getElementById('admin-link');if(adminLink)adminLink.hidden=m?.plan!=='admin';
  const shortcut=document.getElementById('admin-shortcut');if(shortcut)shortcut.hidden=m?.plan!=='admin';
 });
