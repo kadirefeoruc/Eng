@@ -111,9 +111,9 @@ console.log('PASS: member roles, local cache, two fixture accounts, offline and 
 // Exercise the actual dashboard with fixture DOM nodes. No browser or live session is needed.
 const prefix=process.env.PAGES?'/Eng':'';
 async function dashboard(view,db={},page='home'){
- const nodes=new Map();
+ const nodes=new Map(),pending=new Set(['eng-pending']);
  const node=id=>{
-  if(!nodes.has(id))nodes.set(id,{value:id==='level'?'easy':'',innerHTML:'',textContent:'',hidden:true,focus(){},setAttribute(){},classList:{add(){}},prepend(){},append(){}});
+  if(!nodes.has(id))nodes.set(id,{value:id==='level'?'easy':'',innerHTML:'',textContent:'',hidden:true,focus(){},setAttribute(){},classList:{add(){},remove(name){pending.delete(name)}},prepend(){},append(){}});
   return nodes.get(id);
  };
  const doc={body:node('body'),getElementById:node,querySelector:node,querySelectorAll:()=>[],createElement:node};
@@ -128,7 +128,9 @@ async function dashboard(view,db={},page='home'){
  context.window=context;
  vm.createContext(context);
  for(const name of ['study','dashboard'])vm.runInContext(file('platform/'+name+'.js'),context);
+ assert(pending.has('eng-pending'),'Do not show the initial placeholder link');
  await new Promise(resolve=>setImmediate(resolve));
+ assert(!pending.has('eng-pending'),'Show the dashboard after the records resolve');
  assert(!node('main').innerHTML.includes('Tekrar dene'),node('e-warning').textContent);
  assert.equal((node('eng-rail').innerHTML.match(/class="e-nav"/g)||[]).length,5);
  return node;
@@ -177,6 +179,13 @@ if(process.env.PAGES){
   assert(file(folder+'/app.js').startsWith('if(!window.engPilot)'));
   const html=file(folder+'/index.html');assert(html.includes('platform/dashboard.js'));
   assert(html.indexOf('eng:pilot')<html.indexOf('platform/account.js'));
+  const init=html.match(/<body><script>([^<]+)<\/script>/)[1];
+  assert(html.includes('body.eng-pending main,body.eng-pending header{display:none!important}'));
+  for(const engPilot of [false,true]){
+   const classes=new Set();
+   vm.runInNewContext(init,{window:{engPilot},document:{body:{classList:classes}}});
+   assert.equal(classes.has('eng-pending'),engPilot);
+  }
  }
  for(const name of fs.readdirSync('_site/lessons').filter(n=>/^\d+\.html$/.test(n))){
   const html=file('lessons/'+name);

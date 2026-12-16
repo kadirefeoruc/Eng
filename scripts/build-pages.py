@@ -15,9 +15,16 @@ for p in dest.rglob('*'):
   bootstrap="""<script>(()=>{try{const p=new URLSearchParams(location.search).get('pilot');if(p==='1'||p==='0')sessionStorage.setItem('eng:pilot',p);window.engPilot=sessionStorage.getItem('eng:pilot')==='1'}catch{window.engPilot=false}})()</script>"""
   s=s.replace('<script src="/platform/account.js',bootstrap+'<script src="/platform/account.js',1)
   scripts=['study']
-  if p.parent.name in ['coach','home']: scripts+=['dashboard']
+  if p.parent.name in ['coach','home']:
+   # Never expose the classic placeholder lesson while the member's records are loading.
+   scripts+=['dashboard']
+   assert '<body>' in s and '<main>' in s, p
+   waiting="""<script>if(window.engPilot)document.body.classList.add('eng-pending')</script><aside id="eng-wait" role="status">Çalışma bilgilerin yükleniyor… <a href="/home/?pilot=0">Klasik görünüme dön</a></aside>"""
+   s=s.replace('<body>','<body>'+waiting,1)
+   s=s.replace('</head>',"""<style>#eng-wait,body.eng-pending main,body.eng-pending header{display:none!important}body.eng-pending #eng-wait{display:block!important;margin:12vh auto;padding:28px;max-width:540px;text-align:center}#eng-wait a{display:block;margin:16px;color:#116956}</style></head>""",1)
   if p.parent.name=='lessons':scripts+=['questions','reader']
   extra='<link rel="stylesheet" href="/platform/study.css">'+''.join('<script src="/platform/'+name+'.js" defer></script>' for name in scripts)
+  extra=extra.replace('/platform/dashboard.js"', '/platform/dashboard.js?v=32"').replace('/platform/study.css"', '/platform/study.css?v=32"')
   s=s.replace('</head>',extra+'</head>',1)
  if p.parent.name in ['home','coach'] and p.name=='app.js':
   s='if(!window.engPilot){\n'+s+'\n}'
@@ -58,7 +65,7 @@ for(const panel of ['read']){""")
  if p.suffix=='.webmanifest':
   obj=json.loads(s);obj['start_url']='/Eng/home/';obj['scope']='/Eng/';s=json.dumps(obj,ensure_ascii=False)
  if p.name=='sw.js':
-  s=s.replace('english-offline-shell-v7','eng-pages-shell-v31').replace('english-offline-lesson-','eng-pages-lesson-')
+  s=s.replace('english-offline-shell-v7','eng-pages-shell-v32').replace('english-offline-lesson-','eng-pages-lesson-')
   s=s.replace("const allowed=","const allowed=url.pathname.startsWith('/Eng/account')||")
  if p.name=='app.js' and p.parent.name=='offline':s=s.replace('english-offline-lesson-','eng-pages-lesson-')
  p.write_text(s)

@@ -104,5 +104,5 @@ async function start(){
  $('change').onclick=()=>{$('prefs').hidden=!$('prefs').hidden};
  $('prefs').onsubmit=async e=>{e.preventDefault();minutes=+$('minutes').value;target=$('target').value;choice=$('choice').value;try{await save('study:preferences',{minutes,target,choice});$('prefs').hidden=true;draw()}catch(err){warn(err)}};draw();
 }
-start().catch(e=>{warn(e);if(main)main.innerHTML='<p>Çalışma verileri alınamadı.</p><a href="">Tekrar dene</a> · <a href="/home/?pilot=0">Klasik görünüm</a>'});
+start().catch(e=>{warn(e);if(main)main.innerHTML='<p>Çalışma verileri alınamadı.</p><a href="">Tekrar dene</a> · <a href="/home/?pilot=0">Klasik görünüm</a>'}).finally(()=>document.body.classList.remove('eng-pending'));
 })();
