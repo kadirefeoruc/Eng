@@ -61,26 +61,28 @@ async function start(){
  document.body.classList.add('e-workspace');
  main.className='e-main';
  if(path.includes('/coach/'))return coach(db,library);
- if(view==='progress'){main.innerHTML=progress(db);return}
+ const summary=Study.analyze?.(db);
+ if(view==='practice'&&Study.practiceHub)return Study.practiceHub(main,db,summary);
+ if(view==='progress'){main.innerHTML=progress(db);Study.progress?.(main,summary);return}
  const lessons=await fetch('/home/lessons.json').then(r=>r.json());
  let [id,level]=recent(db)||[];
  const last=lessons.find(l=>l.id===id),lesson=last||lessons[0],lv=Object.keys(levels).includes(level)?level:'easy';
  const done=l=>!!db['completion:'+l.id]?.completed;
  const read=u(lesson.id,'read',lv),listen=u(lesson.id,'listen'),learning=lessons.filter(done).length;
  if(view==='words'){
-  main.innerHTML=header('Kişisel sözlük','Kelime Merkezi')+`<div class="e-grid">${box('Kelime Koçu',due.length+' kelimenin tekrar zamanı geldi.','/coach/','Tekrar et')}${box('Bil Bakalım','3.000 temel kelimeyle alıştırma yap.','/guess/','Oyunu aç')}${box('Kelimelerim',library.length+' kayıtlı kelime ve kalıp.',u(lesson.id,'words'),'Listeyi yönet')}</div><h2>Tekrar takvimi</h2><div class="e-paper">${library.length?library.map(w=>`<details class="e-detail"><summary>${esc(w.lemma)} <small>${w.due<=Date.now()?'Şimdi':new Date(w.due).toLocaleString('tr-TR')}</small></summary><p>${esc(w.meaning)}</p><p>${esc(w.pronunciation)}</p>${[...new Set([...(db['context:'+w.lemma]?.examples||[]),w.exampleEn].filter(Boolean))].map(v=>'<p lang="en">'+esc(v)+'</p>').join('')}</details>`).join(''):'<p>Bir derste kelimeye dokunup kaydet. İlk tekrarın burada görünecek.</p>'+link(read,'Okumaya başla')}</div>`;return;
+  main.innerHTML=header('Kişisel sözlük','Kelime Merkezi')+`<div class="e-links c-tool">${link('/home/?view=practice&mode=daily','Günün 5 kelimesi',true)}${link('/home/?view=practice&mode=match','Eşleştir')}${link('/home/?view=practice&mode=dictate','Dinle ve yaz')}</div><div class="e-grid">${box('Kelime Koçu',due.length+' kelimenin tekrar zamanı geldi.','/coach/','Tekrar et')}${box('Bil Bakalım','3.000 temel kelimeyle alıştırma yap.','/guess/','Oyunu aç')}${box('Kelimelerim',library.length+' kayıtlı kelime ve kalıp.',u(lesson.id,'words'),'Listeyi yönet')}</div><h2>Tekrar takvimi</h2><div class="e-paper">${library.length?library.map(w=>`<details class="e-detail"><summary>${esc(w.lemma)} <small>${w.due<=Date.now()?'Şimdi':new Date(w.due).toLocaleString('tr-TR')}</small></summary><p>${esc(w.meaning)}</p><p>${esc(w.pronunciation)}</p>${[...new Set([...(db['context:'+w.lemma]?.examples||[]),w.exampleEn].filter(Boolean))].map(v=>'<p lang="en">'+esc(v)+'</p>').join('')}</details>`).join(''):'<p>Bir derste kelimeye dokunup kaydet. İlk tekrarın burada görünecek.</p>'+link(read,'Okumaya başla')}</div>`;return;
  }
  if(view==='lessons'){
   main.innerHTML=header('50 tema / 150 metin','Dersler',link('/grammar/','Gramer'))+`<div class="e-links e-filters"><input type="search" aria-label="Tema ara" id="topic-search" placeholder="Tema ara"><select id="field" aria-label="Alan"><option value="">Tüm alanlar</option>${[...new Set(lessons.map(l=>l.field))].map(f=>'<option>'+esc(f)+'</option>').join('')}</select><select id="level" aria-label="Düzey"><option value="easy">Kolay</option><option value="medium">Orta</option><option value="hard">Zor</option></select><select id="status" aria-label="Tema durumu"><option value="">Tüm temalar</option><option value="active">Tamamlanmayan</option><option value="done">Tamamlanan</option></select><button class="e-btn" id="clear">Sıfırla</button></div><p id="count" role="status"></p><div id="results" class="e-grid"></div>`;
   function filter(){
    const list=lessons.filter(l=>(!$('field').value||l.field===$('field').value)&&(!$('status').value||done(l)===($('status').value==='done'))&&l.title.toLocaleLowerCase('tr').includes($('topic-search').value.trim().toLocaleLowerCase('tr')));
    $('count').textContent=list.length+' tema';const v=$('level').value;
-   $('results').innerHTML=list.map(l=>`<article class="e-paper"><span class="e-eyebrow">${l.id.padStart(2,'0')} / ${esc(l.field)}</span><h2>${esc(l.title)}</h2><p>${done(l)?'Tema tamamlandı':(db['read-done:'+l.id+':'+v]||db['visit:'+l.id+':'+v]?.done)?'Metin okundu':db['visit:'+l.id+':'+v]?'Başladın':'Henüz başlamadın'}</p><div class="e-links">${link(u(l.id,'read',v),levels[v]+' oku')}<a href="${u(l.id,'listen')}">Dinle</a></div></article>`).join('');
+   $('results').innerHTML=list.map(l=>`<article class="e-paper"><span class="e-eyebrow">${l.id.padStart(2,'0')} / ${esc(l.field)}</span><h2>${esc(l.title)}</h2><p>${done(l)?'Tema tamamlandı':(db['read-done:'+l.id+':'+v]||db['visit:'+l.id+':'+v]?.done)?'Metin okundu':db['visit:'+l.id+':'+v]?'Başladın':'Henüz başlamadın'}</p><div class="e-links">${link(u(l.id,'read',v),levels[v]+' oku')}<a href="${u(l.id,'listen')}">Dinle</a><a href="${u(l.id,'read',v).replace('#read','&quiz=1#read')}">5 soru</a></div></article>`).join('');
   }
   document.querySelector('.e-filters').oninput=filter;$('clear').onclick=()=>{for(const el of document.querySelectorAll('.e-filters select'))el.selectedIndex=0;$('topic-search').value='';filter()};filter();return;
  }
  let {minutes=20,target='YÖKDİL',choice='auto'}=db['study:preferences']||{};
- const stats=exams(db)[0]?.types||{},weak=Object.keys(stats).filter(k=>stats[k].n>stats[k].right).sort((a,b)=>stats[a].right/stats[a].n-stats[b].right/stats[b].n)[0];
+ const stats=exams(db)[0]?.types||{},weak=summary?.weak?.kind||Object.keys(stats).filter(k=>stats[k].n>stats[k].right).sort((a,b)=>stats[a].right/stats[a].n-stats[b].right/stats[b].n)[0];
  const date=new Date().toLocaleDateString('tr-TR',{day:'numeric',month:'long',weekday:'long'});
  const name=user.user_metadata?.first_name||'';
  main.innerHTML=header(date,'Merhaba'+(name?', '+name:'')+'!',link('/home/?view=progress','Gelişimim'))+
@@ -93,6 +95,7 @@ async function start(){
  function draw(){
   $('plan-caption').textContent=target+' hedefi • '+minutes+' dakika';
   const tasks=plan(minutes,due.length,weak,target);
+  if(weak&&Study.urlFor)for(const task of tasks)if(task.label===weak+' çalışması')task.url=Study.urlFor(weak);
   if(!last)for(const a of tasks)if(a.url==='read')a.label='İlk dersine başla';
   if(choice!=='auto'){
    const alt={grammar:['Gramer çalışması','/grammar/'],read:['Okuma çalışması',read],listen:['Dinleme çalışması',listen]}[choice];
@@ -100,9 +103,10 @@ async function start(){
   }
   $('agenda').innerHTML=tasks.map((a,i)=>`<a class="e-task" href="${esc(({read,listen})[a.url]||a.url)}"><span>${i+1}</span><b>${esc(a.label)}</b><small>${a.min} dk</small>${icon('arrow')}</a>`).join('');
  }
+ const updateGoal=Study.home?.(main,summary,minutes);
  $('target').value=target;$('minutes').value=minutes;$('choice').value=choice;
  $('change').onclick=()=>{$('prefs').hidden=!$('prefs').hidden};
- $('prefs').onsubmit=async e=>{e.preventDefault();minutes=+$('minutes').value;target=$('target').value;choice=$('choice').value;try{await save('study:preferences',{minutes,target,choice});$('prefs').hidden=true;draw()}catch(err){warn(err)}};draw();
+ $('prefs').onsubmit=async e=>{e.preventDefault();minutes=+$('minutes').value;target=$('target').value;choice=$('choice').value;try{await save('study:preferences',{minutes,target,choice});$('prefs').hidden=true;draw();updateGoal?.(minutes)}catch(err){warn(err)}};draw();
 }
 start().catch(e=>{warn(e);if(main)main.innerHTML='<p>Çalışma verileri alınamadı.</p><a href="">Tekrar dene</a> · <a href="/home/?pilot=0">Klasik görünüm</a>'}).finally(()=>document.body.classList.remove('eng-pending'));
 })();

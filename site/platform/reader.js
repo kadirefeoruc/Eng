@@ -4,8 +4,11 @@
  const el=s=>document.getElementById(s);
  const before=document.querySelector('#read > .card:not(#reading-assessment):not(.course-completion)');
  const progressBox=document.createElement('div');progressBox.className='e-readprogress';el('reading-text').after(progressBox);
+ const shortcut=document.createElement('button');shortcut.className='e-btn';shortcut.textContent='5 soruluk test';
+ shortcut.onclick=()=>{const target=el('e-quiz')||el('reading-assessment');if(target){target.scrollIntoView({block:'start'});target.setAttribute('tabindex','-1');target.focus({preventScroll:true})}};
+ progressBox.after(shortcut);
  const test=document.createElement('section');test.className='card e-quiz';test.id='e-quiz';
- const questions=Study.questions?.[id];
+ const questions=Study.questions?.[id]||(id!=='1'&&Study.textExercises(passageCatalog,id));
  if(questions)before.after(test);
  let db={},ready=false;
  const key=()=>`visit:${id}:${activeLevel}`;
@@ -14,6 +17,14 @@
   db[k]=v;
   try{await save(k,v)}catch(e){warn(e)}
  }
+ function score(level,qs,answers){
+  const items=qs.map((q,i)=>{
+   const correct=answers[i]===1,key='read:'+id+':'+level+':'+i;
+   return {id:key,kind:'Okuma',correct,...(correct?{}:{miss:{id:key,kind:'Okuma',prompt:q[0],options:q.slice(1,6),answer:q[1],why:q[6]+' '+q[7]}})};
+  });
+  update('reading-quiz:'+id+':'+level,{answers,items,at:Date.now()});
+ }
+ Study.recordFirstQuiz=(level,qs,answers)=>score(level,qs.map(([prompt,choices,index,why])=>[prompt,choices[index],...choices.filter((_,i)=>i!==index),why,'']),qs.map((q,i)=>answers[i]===q[2]?1:2));
  function mark(done=false){
   if(!ready||!el('read').classList.contains('active'))return;
   const k=key(),old=db[k]||{},now=Date.now();
@@ -73,7 +84,7 @@
   test.onchange=e=>{answers[number]=Number(e.target.value);el('q-next').disabled=false};
   el('q-back').onclick=()=>quiz(level,ids,answers,at-1);
   el('q-next').onclick=()=>{
-   if(at+1===ids.length)update(k,{answers,at:Date.now()});
+   if(at+1===ids.length)score(level,qs,answers);
    quiz(level,ids,answers,at+1);test.scrollIntoView({block:'nearest'});
   };
  }
@@ -91,7 +102,7 @@
    document.querySelectorAll('[data-level]').forEach(b=>b.addEventListener('click',refresh));
    el('tab-read').addEventListener('click',()=>mark());
    document.querySelectorAll('[role=tab]').forEach(b=>b.addEventListener('click',()=>Study.nav()));
-   if(!location.hash||location.hash==='#read')window.scrollTo(0,0);
+   if(params.get('quiz')==='1')shortcut.click();else if(!location.hash||location.hash==='#read')window.scrollTo(0,0);
   }
   setup();
  }).catch(warn);

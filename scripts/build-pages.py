@@ -10,11 +10,14 @@ pattern=re.compile(r'''(["'`])/(?=(?:'''+prefixes+r''')(?:[/?."'`]|$))''')
 for p in dest.rglob('*'):
  if not p.is_file() or p.suffix not in ['.html','.js','.json','.css','.webmanifest']:continue
  s=p.read_text()
- # The pilot is selected for the current tab only. Existing links stay on the classic UI.
- if p.suffix=='.html' and 'src="/platform/account.js' in s and '</head>' in s and p.name!='admin.html':
-  bootstrap="""<script>(()=>{try{const p=new URLSearchParams(location.search).get('pilot');if(p==='1'||p==='0')sessionStorage.setItem('eng:pilot',p);window.engPilot=sessionStorage.getItem('eng:pilot')==='1'}catch{window.engPilot=false}})()</script>"""
+ # Remember an explicit choice across tabs, redirects, and installed-app launches.
+ if p.suffix=='.html' and 'src="/platform/account.js' in s and '</head>' in s:
+  area='admin' if p.name=='admin.html' else p.parent.name
+  bootstrap="""<script>(()=>{const key='eng:pilot',p=new URLSearchParams(location.search).get('pilot');let v=p==='1'||p==='0'?p:null;for(const area of ['localStorage','sessionStorage']){try{const store=globalThis[area];v??=store.getItem(key);if(v!==null)store.setItem(key,v)}catch{}}window.engPilot=v==='1';if(window.engPilot&&typeof document!=='undefined'){document.documentElement.classList.add('eng-new');document.documentElement.dataset.area='AREA'}})()</script>""".replace('AREA',area)
   s=s.replace('<script src="/platform/account.js',bootstrap+'<script src="/platform/account.js',1)
-  scripts=['study']
+  scripts=['study','tracking']
+  if area=='admin':scripts+=['management']
+  if area=='home':scripts+=['insights','practice']
   if p.parent.name in ['coach','home']:
    # Never expose the classic placeholder lesson while the member's records are loading.
    scripts+=['dashboard']
@@ -22,9 +25,16 @@ for p in dest.rglob('*'):
    waiting="""<script>if(window.engPilot)document.body.classList.add('eng-pending')</script><aside id="eng-wait" role="status">Çalışma bilgilerin yükleniyor… <a href="/home/?pilot=0">Klasik görünüme dön</a></aside>"""
    s=s.replace('<body>','<body>'+waiting,1)
    s=s.replace('</head>',"""<style>#eng-wait,body.eng-pending main,body.eng-pending header{display:none!important}body.eng-pending #eng-wait{display:block!important;margin:12vh auto;padding:28px;max-width:540px;text-align:center}#eng-wait a{display:block;margin:16px;color:#116956}</style></head>""",1)
-  if p.parent.name=='lessons':scripts+=['questions','reader']
+  if area=='lessons':scripts+=['questions','reader']
   extra='<link rel="stylesheet" href="/platform/study.css">'+''.join('<script src="/platform/'+name+'.js" defer></script>' for name in scripts)
-  extra=extra.replace('/platform/dashboard.js"', '/platform/dashboard.js?v=32"').replace('/platform/study.css"', '/platform/study.css?v=33"').replace('/platform/study.js"', '/platform/study.js?v=33"')
+  extra+='<link rel="stylesheet" href="/platform/campus.css">'
+  extra=extra.replace('.js"', '.js?v=40"').replace('.css"', '.css?v=40"')
+  s=s.replace('src="/account/admin.js"','src="/account/admin.js?v=40"')
+  if area=='home':
+   s=s.replace('<main>','<main><a id="eng-try" href="/home/?pilot=1">Yeni çalışma ekranına geç →</a>',1)
+  # Connect the original interactive assessment without replacing its dictionary or audio.
+  if p.name=='1.html':
+   s=s.replace('if(index===queue.length){let correct=answers.filter', 'if(index===queue.length){window.Study?.recordFirstQuiz?.(level,qs,answers);let correct=answers.filter')
   s=s.replace('</head>',extra+'</head>',1)
  if p.parent.name in ['home','coach'] and p.name=='app.js':
   s='if(!window.engPilot){\n'+s+'\n}'
@@ -65,8 +75,8 @@ for(const panel of ['read']){""")
  if p.suffix=='.webmanifest':
   obj=json.loads(s);obj['start_url']='/Eng/home/';obj['scope']='/Eng/';s=json.dumps(obj,ensure_ascii=False)
  if p.name=='sw.js':
-  s=s.replace('english-offline-shell-v7','eng-pages-shell-v33').replace('english-offline-lesson-','eng-pages-lesson-')
-  s=s.replace("const allowed=","const allowed=url.pathname.startsWith('/Eng/account')||")
+  s=s.replace('english-offline-shell-', 'eng-pages-shell-').replace('eng-pages-shell-v7','eng-pages-shell-v40').replace('english-offline-lesson-','eng-pages-lesson-')
+  s=s.replace("const allowed=","const allowed=url.pathname.startsWith('/Eng/denemeler/')||url.pathname.startsWith('/Eng/account')||")
  if p.name=='app.js' and p.parent.name=='offline':s=s.replace('english-offline-lesson-','eng-pages-lesson-')
  p.write_text(s)
 (dest/'index.html').write_text('<!doctype html><html lang="tr"><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=./home/"><title>İngilizce Eğitim</title><a href="./home/">Platformu aç</a></html>')

@@ -43,3 +43,4 @@ console.log('PASS: 135 expanded readings, translations, teacher notes and offlin
 // Run the pilot suite against the same paths and passages students receive.
 process.env.PAGES='1';
 await import('../tests/study-pilot.test.mjs');
+await import('../tests/campus-browser.mjs');

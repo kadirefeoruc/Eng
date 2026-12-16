@@ -132,7 +132,7 @@ async function dashboard(view,db={},page='home'){
  await new Promise(resolve=>setImmediate(resolve));
  assert(!pending.has('eng-pending'),'Show the dashboard after the records resolve');
  assert(!node('main').innerHTML.includes('Tekrar dene'),node('e-warning').textContent);
- assert.equal((node('eng-rail').innerHTML.match(/class="e-nav"/g)||[]).length,5);
+ assert.equal((node('eng-rail').innerHTML.match(/class="e-nav(?: e-extra)?"/g)||[]).length,7);
  return node;
 }
 const legacy=await dashboard('home',{'progress:1':{level:'medium',updatedAt:'2026-12-01T10:15:00Z'},'progress:46':{level:'easy',updatedAt:'2026-12-15T10:15:00Z'}});
@@ -216,3 +216,54 @@ if(process.env.PAGES){
  }
 }
 console.log('PASS: new member, resume at lesson 46, filters across 50 topics, weekly comparisons, personalised daily plan, flashcard and pilot navigation.');
+
+// Verify the complete reading library, including source citations and choice integrity.
+let generated=0;
+for(let id=3;id<=50;id++){
+ if(id===6)continue;
+ const src=file('lessons/'+id+'.html');
+ const catalog=JSON.parse(src.match(/const passageCatalog=([^\n]+?});/)[1]);
+ const quizzes=S.textExercises(catalog,id);
+ for(const level of Object.keys(S.levels)){
+  const passage=catalog[level].paragraphs.join(' '),questions=quizzes[level];
+  assert.equal(questions.length,5);
+  assert.equal(new Set(questions.map(q=>q[0])).size,5,'Unique prompts '+id+' '+level);
+  for(const q of questions){
+   assert.equal(q.length,8);assert(q.every(x=>typeof x==='string'&&x.trim()));
+   assert.equal(new Set(q.slice(1,6)).size,5,'Distinct answers for '+id+' '+level);
+   assert(passage.includes(q[7]),'Quote '+id+' '+level);
+   generated++;
+  }
+ }
+}
+assert.equal(generated,705);
+console.log('PASS: 750 questions across 150 readings, including 705 source-based exercises.');
+
+// Rehearse analytics with only the current member's sample records.
+ctx.document.documentElement={dataset:{area:'home'}};
+for(const id of ['tracking','insights'])vm.runInContext(file('platform/'+id+'.js'),ctx);
+const today=Date.now(),sample={
+ 'visit:1:easy':{at:today,done:true},'visit:2:easy':{at:today,done:false},
+ 'read-done:1:easy':{at:today},'time:x':{day:S.day(),seconds:150},
+ 'drill:y':{at:today,items:[{correct:true,kind:'Kelime'},{correct:false,kind:'Kelime'}]},
+ 'reading-quiz:2:hard':{at:today,answers:[1,3,2,1,1]},
+ 'history:x':{finished:true,finishedAt:new Date().toISOString(),types:{Edat:{n:3,right:1}}}
+};
+const stats=S.analyze(sample);
+assert.equal(stats.count,1);assert.equal(stats.streak,1);assert.equal(stats.all.n,10);assert.equal(stats.all.right,5);
+assert.equal(stats.byPeriod(7).total.seconds,150);assert.equal(stats.byPeriod(7,-7).total.seconds,0);
+assert.equal(stats.weak.kind,'Edat');assert.equal(stats.latest.n,3);assert.equal(S.analyze({}).all.n,0);
+if(process.env.PAGES){
+ const boot=file('home/index.html').match(/<script>([^<]*eng:pilot[^<]*)<\/script>/)[1];
+ const shared=new Map(),storage=m=>({getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v)});
+ function openNewTab(search){
+  const stub={window:{},URLSearchParams,location:{search},localStorage:storage(shared),sessionStorage:storage(new Map())};
+  vm.runInNewContext(boot,stub);return stub.window.engPilot;
+ }
+ assert(openNewTab('?pilot=1'));assert(openNewTab(''));assert(!openNewTab('?pilot=0'));assert(!openNewTab(''));
+ for(const name of ['account/admin.html','account/index.html','lessons/46.html','home/index.html','offline/index.html','guess/index.html','denemeler/index.html','grammar/index.html','coach/index.html']){
+  const html=file(name);assert(html.includes('/Eng/platform/campus.css'),name);assert(html.includes('/Eng/platform/study.js'),name);
+ }
+ assert(file('lessons/1.html').includes('recordFirstQuiz'));
+}
+console.log('PASS: reading completion, study time, period filters, exam accuracy, skill recommendation and navigation persistence.');

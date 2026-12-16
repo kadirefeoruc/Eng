@@ -57,9 +57,17 @@ function plan(minutes,due,weak,target){
 }
 function practice(kind){
  const topics={'Bağlaç':'cefr-a2-26','Edat':'cefr-a1-13','Dil bilgisi':'cefr-b2-45','Cümlede anlam':'cefr-b2-44'};
+ if(['Kelime','Okuma','Çeviri','Cümlede anlam','Dil bilgisi','Edat','Bağlaç'].includes(kind))return '/home/?view=practice&mode=focus&kind='+encodeURIComponent(kind);
  return topics[kind]?'/grammar/#'+topics[kind]:kind==='Kelime'?'/coach/':'/home/?view=lessons';
 }
 const patterns={
+ drill:'M14 2 4 14h7l-1 8 10-12h-7z',more:'M4 6h16M4 12h16M4 18h16',
+ fire:'M13 2c2 6-4 6-2 11 2 0 4-2 5-5 9 11-3 18-10 11-5-6 1-11 1-11l1 4c1-5 2-6 5-10Z',
+ target:'M21 12a9 9 0 1 1-9-9M16 12a4 4 0 1 1-4-4m0 4 9-9M17 3v4h4',
+ award:'M19 9a7 7 0 1 1-14 0 7 7 0 1 1 14 0M8 15l-1 7 5-3 5 3-1-7',
+ type:'M4 7V4h16v3M12 4v16M8 20h8',
+ swap:'M3 8h17l-4-4M21 16H4l4 4',
+ puzzle:'M3 4h8v5H3zM14 4h7v5h-7zM3 14h5v5H3zM11 14h10v5H11z',
  home:'M3 10 12 3l9 7v10h-6v-7H9v7H3z',
  book:'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14',
  cards:'M6 6h15v15H6z M3 16V3h13 M10 12h7m-7 4h4',
@@ -99,21 +107,29 @@ function recent(db){
  const prior=entries.filter(([k,v])=>/^progress:\d+$/.test(k)&&v).sort((a,b)=>(Date.parse(b[1].updatedAt)||0)-(Date.parse(a[1].updatedAt)||0))[0];
  if(prior)return [prior[0].split(':')[1],prior[1].level||'easy'];
 }
-const lessonId=path.match(/\/lessons\/(\d+)\.html/)?.[1];
+const lessonId=path.match(/\/lessons\/(\d+)(?:\.html)?\/?$/)?.[1];
 let canManage=false;
 function nav(){
  const view=params.get('view'),tab=location.hash;
- const current=path.includes('/account/')||path.includes('/offline/')?'user':
+ const current=/\/account\/admin(?:\.html)?\/?$/.test(path)?'admin':view==='practice'?'drill':view==='progress'?'chart':path.includes('/account/')||path.includes('/offline/')?'user':
  path.includes('/coach/')||path.includes('/guess/')||tab==='#words'||view==='words'?'cards':
  path.includes('/denemeler/')||tab==='#exams'?'test':
  lessonId||path.includes('/grammar/')||view==='lessons'?'book':'home';
- const items=[['home','Ana Sayfa','/home/'],['book','Dersler','/home/?view=lessons'],['cards','Kelimeler','/home/?view=words'],['test','Sınav','/denemeler/'],['user','Profil','/account/']];
- const adminLink=canManage?`<a class="e-nav e-admin" aria-label="Yönetici Paneli" href="/account/admin.html">${icon('admin')}<span>Yönetici Paneli</span><span aria-hidden="true">Yönetim</span></a>`:'';
+ const items=[['home','Ana Sayfa','/home/'],['drill','Pratik','/home/?view=practice'],['book','Dersler','/home/?view=lessons'],['cards','Kelimeler','/home/?view=words'],['test','Sınav','/denemeler/'],['chart','Gelişimim','/home/?view=progress'],['user','Profil','/account/']];
+ const adminLink=canManage?`<a class="e-nav e-admin" ${current==='admin'?'aria-current="page"':''} aria-label="Yönetici Paneli" href="/account/admin.html">${icon('admin')}<span>Yönetici Paneli</span><span aria-hidden="true">Yönetim</span></a>`:'';
  const menu=document.getElementById('eng-rail')||document.createElement('nav');menu.id='eng-rail';menu.setAttribute('aria-label','Bölümler');
  menu.innerHTML=`<a class="e-brand" href="/home/"><span>${icon('book')}</span>İngilizce Eğitim</a><small>ÇALIŞMA ALANI</small>`+
- items.map(([id,title,href])=>`<a class="e-nav" ${current===id?'aria-current="page"':''} href="${href}">${icon(id)}${title}</a>`).join('')+
- adminLink+
- `<div class="e-railFoot"><a href="/home/?view=progress">${icon('chart')} Gelişimim</a><a href="/offline/">Çevrimdışı kullanım</a><a href="/home/?pilot=0">Klasik görünüme dön</a></div>`;
+ items.map(([id,title,href],i)=>`<a class="e-nav${i>=4?' e-extra':''}" ${current===id?'aria-current="page"':''} href="${href}">${icon(id)}${title}</a>`).join('')+
+ adminLink+`<button type="button" id="e-menu" aria-expanded="false">${icon('more')}Menü</button>`+
+ `<div class="e-railFoot"><a href="/grammar/">${icon('book')} Gramer</a><a href="/offline/">Çevrimdışı kullanım</a><a href="/home/?pilot=0">Klasik görünüme dön</a></div>`;
+ const toggle=menu.querySelector?.('#e-menu');
+ if(toggle){
+  const close=()=>{menu.classList.remove('is-open');toggle.setAttribute('aria-expanded','false')};
+  close();
+  toggle.onclick=()=>toggle.setAttribute('aria-expanded',String(menu.classList.toggle('is-open')));
+  menu.onkeydown=e=>{if(e.key==='Escape'){close();toggle.focus()}};
+  if(!menu.isConnected)document.addEventListener('click',e=>{if(!menu.contains(e.target))menu.querySelector('#e-menu')?.getAttribute('aria-expanded')==='true'&&menu.querySelector('#e-menu').click()});
+ }
  if(!menu.isConnected)document.body.prepend(menu);
 }
 window.Study={nav,levels,escape,unique,addReview,cards,group,result,practice,plan,icon,params,path,state,records,save,warn,u,history,recent,lessonId};

@@ -44,3 +44,31 @@ if(window.Study)Study.questions={
  ["Which principle links repeated sky observations to stellar analysis?","Multiple measurements strengthen an explanation","One striking observation settles every issue","Instruments make record keeping unnecessary","Regular patterns cannot be distinguished from noise","Researchers should ignore conflicting results","Gözlemler birlikte değerlendirilince açıklamaların sınanması kolaylaşır.","combining several measurements"]
  ]}
 };
+
+/* Five source-based exercises for each text without an authored assessment.
+   Use only aligned sentence/translation pairs. The source quote is shown on review. */
+if(window.Study)Study.textExercises=(catalog,id)=>{
+ const out={};
+ for(const [level,p] of Object.entries(catalog)){
+  const en=p.paragraphs.join(' ').match(/[^.!?]+[.!?]+/g).map(x=>x.trim()),tr=p.notes.map(n=>n[0]);
+  if(en.length!==tr.length||en.length<5)throw Error('Metin ve açıklama sayıları farklı.');
+  const n=en.length,offset=(+id+Object.keys(out).length*3)%(n-1);
+  const pick=(list,i)=>[list[i],...Study.unique(list.slice(i+1).concat(list.slice(0,i))).filter(x=>x!==list[i]).slice(0,4)];
+  const meaning=i=>[`Metne göre bu cümlenin anlamı hangisi? “${en[i]}”`,...pick(tr,i),`Metindeki ${i+1}. cümle bu bilgiyi verir.`,en[i]];
+  const i=offset,j=(offset+Math.ceil(n/2))%n,k=(offset+2)%(n-1);
+  const qs=[meaning(i)];
+  const words=Study.unique(en.join(' ').toLowerCase().match(/[a-z]{4,}/g));
+  function gap(at){
+   const word=(en[at].match(/\b[a-z]{4,}\b/g)||[]).sort((a,b)=>b.length-a.length)[0];
+   if(!word||words.length<5)return meaning(at);
+   const distractors=words.filter(w=>!en[at].toLowerCase().includes(w));
+   if(distractors.length<4)return meaning(at);
+   return [`Metinde kullanılan sözcükle tamamla. “${en[at].replace(new RegExp('\\b'+word+'\\b'),'____')}”`,word,...distractors.slice(0,4),tr[at],en[at]];
+  }
+  qs.push(gap((i+1)%n),[`Bu ifadeyi metinde hangi cümle karşılıyor? “${tr[j]}”`,...pick(en,j),`İfade ${j+1}. cümlede geçiyor.`,en[j]],
+   [`Metinde bu cümleden hemen sonra ne geliyor? “${en[k]}”`,...pick(en,k+1),tr[k+1],en[k+1]],
+   [`Metnin son cümlesinde hangi bilgi veriliyor?`,...pick(tr,n-1),`Son cümleyi Türkçe karşılığıyla birlikte incele.`,en[n-1]]);
+  out[level]=qs;
+ }
+ return out;
+};
