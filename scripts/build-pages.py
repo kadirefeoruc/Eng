@@ -10,6 +10,17 @@ pattern=re.compile(r'''(["'`])/(?=(?:'''+prefixes+r''')(?:[/?."'`]|$))''')
 for p in dest.rglob('*'):
  if not p.is_file() or p.suffix not in ['.html','.js','.json','.css','.webmanifest']:continue
  s=p.read_text()
+ # The pilot is selected for the current tab only. Existing links stay on the classic UI.
+ if p.suffix=='.html' and 'src="/platform/account.js' in s and '</head>' in s and p.name!='admin.html':
+  bootstrap="""<script>(()=>{try{const p=new URLSearchParams(location.search).get('pilot');if(p==='1'||p==='0')sessionStorage.setItem('eng:pilot',p);window.engPilot=sessionStorage.getItem('eng:pilot')==='1'}catch{window.engPilot=false}})()</script>"""
+  s=s.replace('<script src="/platform/account.js',bootstrap+'<script src="/platform/account.js',1)
+  scripts=['study']
+  if p.parent.name in ['coach','home']: scripts+=['dashboard']
+  if p.parent.name=='lessons':scripts+=['questions','reader']
+  extra='<link rel="stylesheet" href="/platform/study.css">'+''.join('<script src="/platform/'+name+'.js" defer></script>' for name in scripts)
+  s=s.replace('</head>',extra+'</head>',1)
+ if p.parent.name in ['home','coach'] and p.name=='app.js':
+  s='if(!window.engPilot){\n'+s+'\n}'
  if p.name=='account.js':
   s=s.replace('a[href^="/signin-with-chatgpt"]','a[href^="/signin-with-chatgpt"],a[href="/account/"]')
   s=s.replace("a.textContent='Giriş yap'","a.textContent=session?'Hesabım':'Giriş yap'")
@@ -47,7 +58,7 @@ for(const panel of ['read']){""")
  if p.suffix=='.webmanifest':
   obj=json.loads(s);obj['start_url']='/Eng/home/';obj['scope']='/Eng/';s=json.dumps(obj,ensure_ascii=False)
  if p.name=='sw.js':
-  s=s.replace('english-offline-shell-v7','eng-pages-shell-v30').replace('english-offline-lesson-','eng-pages-lesson-')
+  s=s.replace('english-offline-shell-v7','eng-pages-shell-v31').replace('english-offline-lesson-','eng-pages-lesson-')
   s=s.replace("const allowed=","const allowed=url.pathname.startsWith('/Eng/account')||")
  if p.name=='app.js' and p.parent.name=='offline':s=s.replace('english-offline-lesson-','eng-pages-lesson-')
  p.write_text(s)

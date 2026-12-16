@@ -39,3 +39,7 @@ for (let id = 6; id <= 50; id++) {
  }
 }
 console.log('PASS: 135 expanded readings, translations, teacher notes and offline audio tracks');
+
+// Run the pilot suite against the same paths and passages students receive.
+process.env.PAGES='1';
+await import('../tests/study-pilot.test.mjs');
