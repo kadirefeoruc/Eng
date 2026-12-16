@@ -77,7 +77,7 @@ async function records(){
  const current=await state;
  if(!current?.user||current.error||current.membership?.active===false)throw Error('Oturumunu kontrol et.');
  const res=await fetch('/api/records');if(!res.ok)throw Error('Kayıtlar alınamadı.');
- return Object.fromEntries((await res.json()).items.map(x=>[x.key,x.value]));
+ return Object.fromEntries((await res.json()).items.map(x=>[x.key,x.key.startsWith('progress:')&&x.updatedAt?{...x.value,updatedAt:x.updatedAt}:x.value]));
 }
 async function save(key,value){
  const res=await fetch('/api/records',{method:'PUT',body:JSON.stringify({key,value})});
@@ -90,7 +90,14 @@ function warn(e){
 }
 const u=(id,tab='read',level='')=>'/lessons/'+id+'.html'+(level?'?level='+level:'')+'#'+tab;
 const history=db=>Object.entries(db).filter(([k,a])=>k.startsWith('history:')&&a?.finished).map(([,a])=>a).sort((a,b)=>Date.parse(b.finishedAt)-Date.parse(a.finishedAt));
-const recent=db=>Object.entries(db).filter(([k,v])=>/^visit:\d+:(easy|medium|hard)$/.test(k)&&v?.at).sort((a,b)=>b[1].at-a[1].at)[0]?.[0].split(':').slice(1);
+function recent(db){
+ const entries=Object.entries(db);
+ const visit=entries.filter(([k,v])=>/^visit:\d+:(easy|medium|hard)$/.test(k)&&v?.at).sort((a,b)=>b[1].at-a[1].at)[0];
+ if(visit)return visit[0].split(':').slice(1);
+ // Older records have no visit events. Use only this account's saved progress.
+ const prior=entries.filter(([k,v])=>/^progress:\d+$/.test(k)&&v).sort((a,b)=>(Date.parse(b[1].updatedAt)||0)-(Date.parse(a[1].updatedAt)||0))[0];
+ if(prior)return [prior[0].split(':')[1],prior[1].level||'easy'];
+}
 const lessonId=path.match(/\/lessons\/(\d+)\.html/)?.[1];
 function nav(){
  const view=params.get('view'),tab=location.hash;

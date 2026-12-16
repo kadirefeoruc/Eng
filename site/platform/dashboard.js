@@ -64,7 +64,6 @@ async function start(){
  if(view==='progress'){main.innerHTML=progress(db);return}
  const lessons=await fetch('/home/lessons.json').then(r=>r.json());
  let [id,level]=recent(db)||[];
- if(!id){const previous=Object.entries(db).filter(([k,v])=>/^progress:\d+$/.test(k)&&v?.level).sort((a,b)=>(b[1].updatedAt||'').localeCompare(a[1].updatedAt||''))[0];if(previous){id=previous[0].split(':')[1];level=previous[1].level}}
  const last=lessons.find(l=>l.id===id),lesson=last||lessons[0],lv=Object.keys(levels).includes(level)?level:'easy';
  const done=l=>!!db['completion:'+l.id]?.completed;
  const read=u(lesson.id,'read',lv),listen=u(lesson.id,'listen'),learning=lessons.filter(done).length;

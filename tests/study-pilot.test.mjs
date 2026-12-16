@@ -47,7 +47,11 @@ for(const b of ['yds-1','yds-2','yokdil-1','yokdil-2']){
 const saved={};Object.assign(S,{save:async(k,v)=>saved[k]=structuredClone(v)});
 const sandbox={URLSearchParams,location:ctx.location,window:{engPilot:true,addEventListener(){}},Study:S,document:{getElementById:id=>id==='history-list'?null:{},addEventListener(){}}};
 vm.createContext(sandbox);
-vm.runInContext(file('denemeler/app.js')+'\nglobalThis.persist=archive;',sandbox);
+vm.runInContext(file('denemeler/app.js')+'\nglobalThis.persist=archive;globalThis.reopen=async(id,record)=>{attempts[id]=record;renderQuestion=()=>{};show=()=>{};await openTest(id);return attempt};',sandbox);
+sandbox.fetch=async()=>Response.json(banks['yds-1']);
+const incomplete={index:8,answers:{0:1,3:2},version:banks['yds-1'].version,finished:false,startedAt:'2026-12-01T08:00:00Z'};
+const resumed=await sandbox.reopen('yds-1',structuredClone(incomplete));
+assert.equal(resumed.index,8);assert.deepEqual(resumed.answers,incomplete.answers);assert.equal(resumed.startedAt,incomplete.startedAt);
 for(const bank of Object.values(banks))for(let i=0;i<2;i++){
  const data={startedAt:new Date(i*60000).toISOString(),finishedAt:new Date(i*60000+30000).toISOString(),finished:true,answers:{0:i}};
  await sandbox.persist(bank,data);await sandbox.persist(bank,data);
@@ -58,9 +62,9 @@ console.log('PASS: 45 questions, 30 source quotations, 24 daily plans, recall or
 // Two independent device caches and users, no network credentials.
 const cloud=new Map();
 async function device(uid,opts={}){
- const storage=new Map(),user={id:uid},session={access_token:'fixture',verified_at:Date.now(),expires_at:Date.now()/1000+3600,user};
- storage.set('eng:supabase:session',JSON.stringify(session));
- const route=[],stub={Response,URL,crypto,Date,location:{pathname:'/Eng/home/',href:'https://example.test/Eng/home/',origin:'https://example.test',replace:v=>route.push(v),assign:v=>route.push(v)},navigator:{onLine:true},localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},document:{documentElement:{append(){}},createElement:()=>({remove(){}}),addEventListener(){}},addEventListener(){}};
+ const storage=opts.storage||new Map(),user={id:uid},session={access_token:'fixture',verified_at:Date.now(),expires_at:Date.now()/1000+3600,user};
+ if(!opts.storage)storage.set('eng:supabase:session',JSON.stringify(session));
+ const route=[],stub={engPilot:true,Response,URL,crypto,Date,location:{pathname:'/Eng/home/',href:'https://example.test/Eng/home/',origin:'https://example.test',replace:v=>route.push(v),assign:v=>route.push(v)},navigator:{onLine:!opts.offline},localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},document:{documentElement:{append(){}},createElement:()=>({remove(){}}),addEventListener(){}},addEventListener(){}};
  stub.window=stub;
  stub.fetch=async(url,req={})=>{
   if(url.endsWith('/user'))return Response.json(user);
@@ -83,6 +87,10 @@ assert.equal((await device('off',{disabled:true})).route.length,1);
 assert.equal((await device('end',{expired:true})).route.length,1);
 assert.equal((await device('admin',{admin:true})).state.membership.plan,'admin');
 assert.equal(d1.route.length,0);
+assert.equal((await device('one',{storage:d1.storage,offline:true})).state.user.id,'one');
+assert.equal((await device('unverified',{offline:true})).route.length,1);
+const adminSession=await device('onlyOnline',{admin:true});
+assert.equal((await device('onlyOnline',{offline:true,storage:adminSession.storage})).route.length,1);
 const baseline={'word:learn':{lemma:'learn',meaning:'öğrenmek'},'completion:2':{completed:true},'mock:yds-1':{answers:{0:1},finished:true}};
 for(const d of [d1,other]){
  await Promise.all(Object.entries(baseline).map(([k,v])=>d.put(k,v)));assert.deepEqual(await d.get(),baseline);
@@ -99,3 +107,81 @@ const backup=structuredClone(cloud.get('one'));
 cloud.set('one',new Map());assert.deepEqual(await d1.get(),{});
 cloud.set('one',backup);assert.deepEqual(await d1.get(),await d2.get());
 console.log('PASS: member roles, local cache, two fixture accounts, offline and online changes, recovery rehearsal.');
+
+// Exercise the actual dashboard with fixture DOM nodes. No browser or live session is needed.
+const prefix=process.env.PAGES?'/Eng':'';
+async function dashboard(view,db={},page='home'){
+ const nodes=new Map();
+ const node=id=>{
+  if(!nodes.has(id))nodes.set(id,{value:id==='level'?'easy':'',innerHTML:'',textContent:'',hidden:true,focus(){},setAttribute(){},classList:{add(){}},prepend(){},append(){}});
+  return nodes.get(id);
+ };
+ const doc={body:node('body'),getElementById:node,querySelector:node,querySelectorAll:()=>[],createElement:node};
+ const context={engPilot:true,document:doc,location:{pathname:prefix+'/'+page+'/',search:'?view='+view,hash:''},URLSearchParams,crypto,addEventListener(){},
+  EngAccount:{ready:Promise.resolve({user:{id:'test',user_metadata:{first_name:'Deniz'}}})},fetch:async (url,opts={})=>{
+   if(url===prefix+'/home/lessons.json')return Response.json(JSON.parse(file('home/lessons.json')));
+   assert.equal(url,prefix+'/api/records');
+   if(opts.method==='PUT'){const {key,value}=JSON.parse(opts.body);db[key]=value;return Response.json({})}
+   return Response.json({items:Object.entries(db).map(([key,value])=>({key,value}))});
+  }
+ };
+ context.window=context;
+ vm.createContext(context);
+ for(const name of ['study','dashboard'])vm.runInContext(file('platform/'+name+'.js'),context);
+ await new Promise(resolve=>setImmediate(resolve));
+ assert(!node('main').innerHTML.includes('Tekrar dene'),node('e-warning').textContent);
+ assert.equal((node('eng-rail').innerHTML.match(/class="e-nav"/g)||[]).length,5);
+ return node;
+}
+const legacy=await dashboard('home',{'progress:1':{level:'medium',updatedAt:'2026-12-01T10:15:00Z'},'progress:46':{level:'easy',updatedAt:'2026-12-15T10:15:00Z'}});
+assert(legacy('main').innerHTML.includes(prefix+'/lessons/46.html?level=easy#read'));
+const fresh=await dashboard('home');
+assert(fresh('main').innerHTML.includes('İlk derse başla'));
+assert(fresh('main').innerHTML.includes(prefix+'/lessons/1.html?level=easy#read'));
+const fixture={'visit:46:hard':{firstAt:Date.now()-9*864e5,at:Date.now(),done:false},'completion:2':{completed:true},'word:map':{lemma:'map',meaning:'harita',addedAt:new Date().toISOString()}};
+const existingHome=await dashboard('home',fixture);
+assert(existingHome('main').innerHTML.includes(prefix+'/lessons/46.html?level=hard#read'));
+for(const n of [10,20,30]){
+ existingHome('minutes').value=String(n);existingHome('target').value='YDS';existingHome('choice').value='grammar';
+ await existingHome('prefs').onsubmit({preventDefault(){}});
+ assert.equal(fixture['study:preferences'].minutes,n);
+ assert(existingHome('agenda').innerHTML.includes('Gramer çalışması'));
+ assert.equal([...existingHome('agenda').innerHTML.matchAll(/(\d+) dk/g)].reduce((s,v)=>s+Number(v[1]),0),n);
+}
+const catalogView=await dashboard('lessons',fixture);
+assert.equal(catalogView('count').textContent,'50 tema');
+catalogView('field').value='Teknoloji';catalogView('status').value='done';catalogView('level').value='hard';
+catalogView('.e-filters').oninput();
+assert.equal(catalogView('count').textContent,'1 tema');
+assert(catalogView('results').innerHTML.includes(prefix+'/lessons/2.html?level=hard#read'));
+assert(catalogView('results').innerHTML.includes(prefix+'/lessons/2.html#listen'));
+const historyView=await dashboard('progress',fixture);
+assert(historyView('main').innerHTML.includes('İlk kez açılan metin</td><td>—</td><td>1'));
+assert(historyView('main').innerHTML.includes('Eklenen kelime</td><td>1</td><td>—'));
+assert(!(await dashboard('progress'))('main').innerHTML.includes('0%'));
+const practice=await dashboard('',fixture,'coach');
+assert(practice('e-flash').innerHTML.includes('id="response" hidden'));
+practice('reveal').onclick();assert.equal(practice('response').hidden,false);
+await practice('got').onclick();
+assert.equal(S.cards(fixture).filter(c=>c.due<=Date.now()).length,0);
+assert(practice('e-flash').innerHTML.includes('Tekrar tamamlandı'));
+if(process.env.PAGES){
+ const boot=file('home/index.html').match(/<script>([^<]*eng:pilot[^<]*)<\/script>/)[1];
+ const flags=new Map();
+ function tab(search){
+  const obj={window:{},location:{search},URLSearchParams,sessionStorage:{setItem:(k,v)=>flags.set(k,v),getItem:k=>flags.get(k)}};
+  vm.runInNewContext(boot,obj);return obj.window.engPilot;
+ }
+ assert.equal(tab(''),false);assert.equal(tab('?pilot=1'),true);assert.equal(tab(''),true);assert.equal(tab('?pilot=0'),false);assert.equal(tab(''),false);
+ for(const folder of ['home','coach']){
+  assert(file(folder+'/app.js').startsWith('if(!window.engPilot)'));
+  const html=file(folder+'/index.html');assert(html.includes('platform/dashboard.js'));
+  assert(html.indexOf('eng:pilot')<html.indexOf('platform/account.js'));
+ }
+ for(const name of fs.readdirSync('_site/lessons').filter(n=>/^\d+\.html$/.test(n))){
+  const html=file('lessons/'+name);
+  for(const id of ['read','reading-text','reading-controls','read-audio','read-start','read-rate','translation-open','dock-close','show-word-exams','tab-read'])assert(html.includes('id="'+id+'"'),name+' '+id);
+  assert(html.includes('/Eng/platform/reader.js'),name);
+ }
+}
+console.log('PASS: new member, resume at lesson 46, filters across 50 topics, weekly comparisons, personalised daily plan, flashcard and pilot navigation.');
